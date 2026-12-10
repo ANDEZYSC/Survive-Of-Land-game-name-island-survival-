@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#102d2a"><title>Island Survival — SURVIVAL LAND</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#102d2a;color:#f5f4e8;font-family:system-ui,Segoe UI,sans-serif;touch-action:none}#game{display:block;width:100vw;height:100dvh}#hud{position:fixed;inset:10px 10px auto;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;pointer-events:none}.panel{background:#10251fdc;border:1px solid #ffffff30;border-radius:13px;padding:9px 12px;backdrop-filter:blur(5px);box-shadow:0 5px 18px #0003}.stats{display:grid;grid-template-columns:repeat(3,minmax(70px,1fr));gap:6px}.stat{font-size:11px;color:#d8e6d5}.bar{height:7px;background:#42534b;border-radius:8px;overflow:hidden;margin-top:4px}.fill{height:100%;width:100%;background:#75d68a;transition:width .2s}.fill.water{background:#63c8ed}.fill.food{background:#f1c56a}#inventory{font-size:12px;line-height:1.65;text-align:right}#message{position:fixed;left:50%;top:94px;transform:translateX(-50%);background:#10251fe8;border:1px solid #ffffff30;border-radius:12px;padding:9px 14px;font-size:13px;max-width:90vw;text-align:center;pointer-events:none}#actions{position:fixed;right:14px;bottom:18px;display:flex;flex-direction:column;gap:8px}button{border:1px solid #ffffff55;background:#183d32ed;color:white;border-radius:13px;padding:12px 15px;font-weight:700;font-size:13px;box-shadow:0 4px 12px #0004;touch-action:manipulation}button:active{transform:scale(.96);background:#2d654e}#stick{position:fixed;left:18px;bottom:20px;width:118px;height:118px;border-radius:50%;border:2px solid #ffffff66;background:#17352b88;display:none;touch-action:none}#knob{position:absolute;width:48px;height:48px;left:33px;top:33px;border-radius:50%;background:#d9efcfaa;border:2px solid #fff9}#modal{position:fixed;inset:0;background:#071713cc;display:grid;place-items:center;padding:18px}#dialog{width:min(440px,94vw);background:#17382e;border:1px solid #ffffff45;border-radius:20px;padding:24px;box-shadow:0 20px 60px #0008}#dialog h1{margin:0 0 8px;font-size:27px}#dialog p{color:#d6e6d7;line-height:1.5}#dialog button{width:100%;margin-top:8px;background:#3c805b}.hidden{display:none!important}.hint{font-size:11px;color:#c8d8ce;margin-top:7px}@media(pointer:coarse){#stick{display:block}#actions{right:10px;bottom:15px}button{padding:11px 12px}}
+</style></head><body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="panel"><div class="stats">
+<div class="stat">❤️ HEALTH<div class="bar"><div id="hp" class="fill"></div></div></div>
+<div class="stat">🍎 HUNGER<div class="bar"><div id="food" class="fill food"></div></div></div>
+<div class="stat">💧 THIRST<div class="bar"><div id="water" class="fill water"></div></div></div>
+</div><div id="day" style="font-size:12px;margin-top:8px">DAY 1 · 05:00</div></div>
+<div class="panel" id="inventory">🪵 Wood: <b id="wood">0</b><br>🪨 Stone: <b id="stone">0</b><br>🍓 Berries: <b id="berries">2</b><br>🏠 Shelter: <b id="shelter">No</b></div></div>
+<div id="message">Explore the island. Collect resources and survive!</div>
+<div id="stick"><div id="knob"></div></div>
+<div id="actions"><button id="gather">✋ Gather (E)</button><button id="eat">🍓 Eat</button><button id="drink">💧 Drink</button><button id="craft">🪓 Craft tool</button><button id="build">🏠 Build shelter</button></div>
+<div id="modal"><div id="dialog"><h1>🏝️ ISLAND SURVIVAL</h1><p>Survive for 5 days on a quiet tropical island. Gather wood, stone and berries, craft a tool, and build a shelter.</p><p><b>Controls:</b> WASD / arrow keys or the touch joystick. Stand near an object and press Gather.</p><button id="start">START SURVIVAL</button><div class="hint">Offline single-player · Progress runs locally in this session</div></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let W=0,H=0,dpr=1,started=false,over=false,won=false,elapsed=0,last=0,msgTimer=0;
+const player={x:0,y:0,r:13,speed:190};
+const state={hp:100,hunger:100,thirst:100,wood:0,stone:0,berries:2,tool:false,shelter:false,day:1};
+const keys={};let joy={x:0,y:0,active:false,pointer:null};
+const objects=[];
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+function rand(seed){let x=Math.sin(seed*127.1+311.7)*43758.5453;return x-Math.floor(x)}
+for(let i=0;i<42;i++){let a=rand(i+1)*Math.PI*2,r=80+rand(i+60)*330;objects.push({x:Math.cos(a)*r,y:Math.sin(a)*r,type:i%4===0?'rock':i%5===0?'berry':'tree',taken:false,scale:.75+rand(i+100)*.6})}
+function say(t){$('message').textContent=t;$('message').style.opacity=1;msgTimer=3}
+function updateHud(){$('hp').style.width=state.hp+'%';$('food').style.width=state.hunger+'%';$('water').style.width=state.thirst+'%';$('wood').textContent=state.wood;$('stone').textContent=state.stone;$('berries').textContent=state.berries;$('shelter').textContent=state.shelter?'Yes':'No';$('day').textContent='DAY '+state.day+' · '+String(Math.floor((elapsed%180)/3)).padStart(2,'0')+':'+String(Math.floor((elapsed%3)*20)).padStart(2,'0')}
+function nearest(){let best=null,dist=65;for(const o of objects){if(o.taken)continue;let d=Math.hypot(o.x-player.x,o.y-player.y);if(d<dist){best=o;dist=d}}return best}
+function gather(){if(!started||over)return;let o=nearest();if(!o){say('No resource nearby. Move closer to a tree, rock, or berry bush.');return}o.taken=true;if(o.type==='tree'){state.wood+=state.tool?3:1;say(state.tool?'Collected 3 wood with your tool.':'Collected 1 wood. A tool gathers more.')}else if(o.type==='rock'){state.stone+=1;say('Collected 1 stone.')}else{state.berries+=2;say('Collected 2 berries.')}updateHud()}
+function eat(){if(state.berries<1){say('No berries. Find a berry bush first.');return}state.berries--;state.hunger=Math.min(100,state.hunger+28);say('You ate berries. Hunger restored.');updateHud()}
+function drink(){if(!started||over)return;let d=Math.hypot(player.x,player.y);if(d>390){say('Move closer to the shoreline to drink.');return}state.thirst=Math.min(100,state.thirst+30);say('You drank fresh island water.');updateHud()}
+function craft(){if(state.tool){say('You already crafted a gathering tool.');return}if(state.wood<3||state.stone<2){say('Need 3 wood and 2 stone to craft a tool.');return}state.wood-=3;state.stone-=2;state.tool=true;say('Tool crafted! Trees now give 3 wood.');updateHud()}
+function build(){if(state.shelter){say('Your shelter is already built.');return}if(state.wood<8||state.stone<5){say('Need 8 wood and 5 stone to build a shelter.');return}state.wood-=8;state.stone-=5;state.shelter=true;say('Shelter built! You are ready for the night.');updateHud()}
+$('gather').onclick=gather;$('eat').onclick=eat;$('drink').onclick=drink;$('craft').onclick=craft;$('build').onclick=build;
+$('start').onclick=()=>{$('modal').classList.add('hidden');started=true;last=performance.now();say('Find resources around the island. You can do it!')};
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e')gather();if(e.key.toLowerCase()==='q')eat()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const stick=$('stick'),knob=$('knob');
+stick.addEventListener('pointerdown',e=>{joy.active=true;joy.pointer=e.pointerId;stick.setPointerCapture(e.pointerId);moveJoy(e)});
+stick.addEventListener('pointermove',e=>{if(joy.active&&e.pointerId===joy.pointer)moveJoy(e)});
+function moveJoy(e){let r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,m=Math.hypot(dx,dy),max=38;if(m>max){dx=dx/m*max;dy=dy/m*max}joy.x=dx/max;joy.y=dy/max;knob.style.transform='translate('+dx+'px,'+dy+'px)'}
+function endJoy(e){if(e.pointerId===joy.pointer){joy.active=false;joy.x=joy.y=0;joy.pointer=null;knob.style.transform='translate(0,0)'}}
+stick.addEventListener('pointerup',endJoy);stick.addEventListener('pointercancel',endJoy);
+function world(){let scale=Math.min(W,H)/850;return {scale:Math.max(.65,Math.min(1.2,scale)),cx:W/2,cy:H/2+15}}
+function drawIsland(t){let v=world(),s=v.scale;ctx.save();ctx.translate(v.cx-player.x*s,v.cy-player.y*s);ctx.scale(s,s);
+ctx.fillStyle='#247c9a';ctx.fillRect(-W/s,-H/s,W*2/s,H*2/s);
+for(let i=0;i<6;i++){ctx.beginPath();ctx.ellipse(0,0,410-i*13,315-i*10,0,0,Math.PI*2);ctx.fillStyle=i===0?'#b6a16a':i===1?'#d8c47e':'#4f9b55';ctx.fill()}
+ctx.beginPath();ctx.ellipse(0,0,340,245,0,0,Math.PI*2);ctx.fillStyle='#65ad61';ctx.fill();
+for(let i=0;i<90;i++){let a=rand(i+220)*Math.PI*2,r=rand(i+400)*300;ctx.fillStyle=i%2?'#4d9650':'#72b864';ctx.beginPath();ctx.arc(Math.cos(a)*r,Math.sin(a)*r,2+rand(i+500)*4,0,Math.PI*2);ctx.fill()}
+ctx.fillStyle='#ffffff55';for(let i=0;i<8;i++){ctx.beginPath();ctx.ellipse(Math.cos(i)*390,Math.sin(i*1.7)*270,24,5,0,0,Math.PI*2);ctx.fill()}
+for(const o of objects){if(o.taken)continue;ctx.save();ctx.translate(o.x,o.y);ctx.scale(o.scale,o.scale);
+if(o.type==='tree'){ctx.fillStyle='#684a2e';ctx.fillRect(-5,-1,10,25);ctx.fillStyle='#17633d';ctx.beginPath();ctx.arc(0,-8,22,0,Math.PI*2);ctx.fill();ctx.fillStyle='#2c8a4d';ctx.beginPath();ctx.arc(-8,-14,12,0,Math.PI*2);ctx.fill()}
+else if(o.type==='rock'){ctx.fillStyle='#7b8580';ctx.beginPath();ctx.moveTo(-17,8);ctx.lineTo(-11,-10);ctx.lineTo(4,-17);ctx.lineTo(18,-3);ctx.lineTo(13,10);ctx.closePath();ctx.fill();ctx.fillStyle='#a9b2a9';ctx.fillRect(-5,-8,8,3)}
+else{ctx.fillStyle='#276d3e';ctx.beginPath();ctx.arc(0,0,13,0,Math.PI*2);ctx.fill();ctx.fillStyle='#df5366';for(let j=0;j<4;j++){ctx.beginPath();ctx.arc(Math.cos(j*1.57)*7,Math.sin(j*1.57)*7,3,0,Math.PI*2);ctx.fill()}}
+ctx.restore()}
+if(state.shelter){ctx.save();ctx.translate(45,35);ctx.fillStyle='#9a6638';ctx.fillRect(-32,-22,64,48);ctx.fillStyle='#70452d';ctx.beginPath();ctx.moveTo(-40,-20);ctx.lineTo(0,-55);ctx.lineTo(40,-20);ctx.closePath();ctx.fill();ctx.fillStyle='#34281e';ctx.fillRect(-9,0,18,26);ctx.restore()}
+ctx.save();ctx.translate(player.x,player.y);ctx.fillStyle='#0004';ctx.beginPath();ctx.ellipse(0,13,13,6,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f2c18b';ctx.beginPath();ctx.arc(0,0,13,0,Math.PI*2);ctx.fill();ctx.fillStyle='#315c88';ctx.fillRect(-9,9,18,14);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(4,-3,2,0,Math.PI*2);ctx.fill();ctx.restore();
+ctx.restore();
+}
+function draw(t){ctx.clearRect(0,0,W,H);drawIsland(t);if(started&&!over){let o=nearest();if(o){let v=world(),x=v.cx+(o.x-player.x)*v.scale,y=v.cy+(o.y-player.y)*v.scale;ctx.strokeStyle='#fff9';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,22,0,Math.PI*2);ctx.stroke()}}}
+function finish(win){over=true;won=win;$('modal').classList.remove('hidden');$('dialog').innerHTML='<h1>'+(win?'🏆 You survived!':'🌅 Try again')+'</h1><p>'+(win?'Five days on the island complete. Great work!':'Your health ran out. Gather food and water earlier next time.')+'</p><button id="restart">PLAY AGAIN</button>';$('restart').onclick=()=>location.reload()}
+function frame(now){let dt=Math.min((now-last)/1000,.05);last=now;if(started&&!over){elapsed+=dt;let dx=(keys.a||keys.arrowleft?-1:0)+(keys.d||keys.arrowright?1:0)+joy.x,dy=(keys.w||keys.arrowup?-1:0)+(keys.s||keys.arrowdown?1:0)+joy.y;let m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}player.x+=dx*player.speed*dt;player.y+=dy*player.speed*dt;let radius=Math.hypot(player.x,player.y);if(radius>305){player.x*=305/radius;player.y*=305/radius}
+state.hunger=Math.max(0,state.hunger-dt*.055);state.thirst=Math.max(0,state.thirst-dt*.075);if(state.hunger===0||state.thirst===0)state.hp=Math.max(0,state.hp-dt*.7);state.day=Math.min(5,Math.floor(elapsed/180)+1);if(state.hp<=0)finish(false);if(elapsed>=900&&state.hp>0)finish(true);if(msgTimer>0){msgTimer-=dt;if(msgTimer<=0)$('message').style.opacity=.65}updateHud()}draw(now);requestAnimationFrame(frame)}
+requestAnimationFrame(n=>{last=n;frame(n)});
+})();
+</script></body></html>
